@@ -90,16 +90,26 @@ function idleTitleFlight(dt) {
   if (p.z > 1500) { p.z = -620; p.x = -60; }
 }
 
+// Per-shot framing: each dossier screenshot composes differently — the
+// cover parks the plane small and left under the aurora with the ship and
+// the falling medkit as the story; gameplay keeps the plane large.
+const SHOT_FRAMING = {
+  cover:   { offsetX: -0.21, offsetY: 0.055, scale: 0.64, darkness: 0.9 },
+  drop:    { offsetX: 0.17, offsetY: 0.03, scale: 0.92, darkness: 0.45 },
+  flare:   { offsetX: -0.16, offsetY: 0.02, scale: 0.86, darkness: 1 },
+  landing: { offsetX: 0.15, offsetY: 0.075, scale: 0.8, darkness: 0.3 },
+};
+
 export function renderScene() {
   const p = state.plane;
   const cam = createChaseCamera(p);
   const basis = cameraBasis(cam);
+  const framing = SHOT_FRAMING[state.shot] || { offsetX: -0.135, offsetY: 0.015, scale: 1, darkness: 0.35 };
   ctx.save();
   if (state.shake > 0.02) {
     ctx.translate((Math.random() - 0.5) * state.shake * 14, (Math.random() - 0.5) * state.shake * 10);
   }
-  const darkness = state.shot === 'flare' ? 1 : 0;
-  drawArcticSky(ctx, view, p, state.time, darkness);
+  drawArcticSky(ctx, view, p, state.time, framing.darkness);
   buildIceFjord(ctx, cam, basis, view, p);
   buildIceRunway(ctx, cam, basis, view, state.time);
   buildLitVillage(ctx, cam, basis, view);
@@ -112,14 +122,20 @@ export function renderScene() {
   let ringPos = null;
   if (state.mode !== 'title' && state.stage < 3) {
     const t = currentTarget(state);
+    // rings already lit stay green behind you, so a burning flare sits in its ring
+    for (let i = 0; i < state.flaresDropped; i++) drawTargetRing(ctx, cam, basis, view, WORLD.flareRings[i], state.time, true);
     if (state.stage < 2) ringPos = drawTargetRing(ctx, cam, basis, view, t, state.time, false);
     else ringPos = projectPoint(cam, basis, view, WORLD.runway.x, 30, WORLD.runway.z0 + 200);
   }
   drawDrops(ctx, cam, basis, view, projectPoint, state, state.time);
-  if (state.mode === 'flying') drawDropSight(ctx, cam, basis, view, projectPoint, state, state.time);
+  if (state.mode === 'flying' && !state.shot) drawDropSight(ctx, cam, basis, view, projectPoint, state, state.time);
   drawPlaneShadow(ctx, cam, basis, view, projectPoint, p, terrainHeight(p.x, p.z));
   drawStormWall(ctx, view, state.stormLeft, state.time);
-  drawRescuePlane(ctx, view, p, state.time, { offsetX: -view.w * 0.135, offsetY: view.h * 0.015 });
+  drawRescuePlane(ctx, view, p, state.time, {
+    offsetX: view.w * framing.offsetX,
+    offsetY: view.h * framing.offsetY,
+    scale: framing.scale,
+  });
   drawSnowfall(ctx, view, p.speed, state.time, state.mode === 'flying' ? 1 : 0.55);
   ctx.restore();
 
@@ -213,29 +229,38 @@ function drawLoseScreen(ctx, view, state) {
 }
 
 // Deterministic poses for the four dossier screenshots: real renders of
-// this same code, parked at the moments the rescue is about.
+// this same code, parked at the moments the rescue is about, each framed
+// differently so the set reads as four scenes, not one scene four times.
 export function setupShotPose(shot) {
   state.shot = shot;
   state.mode = 'flying';
   const p = state.plane;
   if (shot === 'cover') {
-    Object.assign(p, { x: -25, y: 138, z: 25, heading: 0.26, pitch: 0.06, roll: 0.38, speed: 66, throttle: 0.68, vy: 3.4 });
+    // Hero: small banking plane left, aurora overhead, medkit already
+    // falling toward the lit ship ahead-right.
+    Object.assign(p, { x: -45, y: 152, z: 10, heading: 0.36, pitch: 0.05, roll: 0.56, speed: 66, throttle: 0.68, vy: 3.4 });
     state.stage = 0; state.fuel = 88; state.hull = 100; state.time = 14.2; state.stormLeft = 262;
+    state.drops.push({ kind: 'medkit', x: 96, y: 102, z: 352, vx: 4, vz: 6, vy: -12, landed: false, chute: 1 });
   } else if (shot === 'drop') {
-    Object.assign(p, { x: 30, y: 185, z: 205, heading: 0.30, pitch: 0.09, roll: -0.44, speed: 60, throttle: 0.6, vy: 5.1 });
+    // Just delivered: plane banks away right, second view of the ship
+    // close below-left, celebration pill clear of the stage pips.
+    Object.assign(p, { x: 6, y: 178, z: 218, heading: 0.34, pitch: 0.10, roll: -0.52, speed: 60, throttle: 0.6, vy: 5.1 });
     state.stage = 1; state.flaresDropped = 0; state.fuel = 81; state.time = 31.5; state.stormLeft = 238;
     state.score = 940; state.stats.medkit = 940;
-    state.drops.push({ kind: 'medkit', x: 138, y: 74, z: 448, vx: 4, vz: 6, vy: -7, landed: false, chute: 1 });
+    state.drops.push({ kind: 'medkit', x: 72, y: 108, z: 382, vx: 4, vz: 6, vy: -7, landed: false, chute: 1 });
     state.banners.push({ text: 'MEDKIT DELIVERED +940', sub: 'three souls can hold on — now light their way', born: 30.6, until: 34.5 });
   } else if (shot === 'flare') {
-    Object.assign(p, { x: -120, y: 132, z: 1330, heading: 0.30, pitch: -0.05, roll: 0.62, speed: 84, throttle: 0.86, vy: -3.8 });
+    // The lit flare stands in its ring as a pillar of light; the plane
+    // banks hard left toward the next ring up the dark fjord.
+    Object.assign(p, { x: -338, y: 126, z: 852, heading: 0.34, pitch: -0.04, roll: 0.64, speed: 84, throttle: 0.86, vy: -3.8 });
     state.stage = 1; state.flaresDropped = 1; state.fuel = 57; state.icing = 46;
     state.time = 52.8; state.stormLeft = 176; state.score = 1580;
-    state.drops.push({ kind: 'flare', x: -248, y: 6, z: 1086, vx: 0, vz: 0, vy: 0, landed: true, chute: 1, burn: 20 });
-    state.drops.push({ kind: 'flare', x: 40, y: 58, z: 1470, vx: 8, vz: 30, vy: -18, landed: false, chute: 1, burn: 26 });
+    state.drops.push({ kind: 'flare', x: -250, y: 6, z: 1080, vx: 0, vz: 0, vy: 0, landed: true, chute: 1, burn: 20 });
     state.banners.push({ text: 'FLARE LIT +640', sub: 'one more, further up the fjord', born: 52.0, until: 55.5 });
   } else if (shot === 'landing') {
-    Object.assign(p, { x: -16, y: 68, z: 2130, heading: 0.04, pitch: -0.13, roll: 0.16, speed: 52, throttle: 0.34, flaps: true, vy: -4.6 });
+    // Final approach: low, aligned, runway ribbon filling the centre,
+    // threshold keys and edge lights ahead, plane offset right.
+    Object.assign(p, { x: -8, y: 52, z: 2185, heading: 0.03, pitch: -0.11, roll: 0.10, speed: 52, throttle: 0.34, flaps: true, vy: -4.6 });
     state.stage = 2; state.flaresDropped = 2; state.fuel = 38; state.time = 84.4; state.stormLeft = 118;
     state.score = 2240;
   }

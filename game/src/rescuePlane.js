@@ -5,7 +5,7 @@
 export function drawRescuePlane(ctx, view, plane, time, opts = {}) {
   const cx = view.w * 0.5 + (opts.offsetX || 0);
   const cy = view.h * 0.60 + (opts.offsetY || 0);
-  const S = view.h * 0.30; // half wingspan in px — plane fills ~30% of frame width
+  const S = view.h * 0.30 * (opts.scale || 1); // half wingspan in px
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-plane.roll * 0.72);

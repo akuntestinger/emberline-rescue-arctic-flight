@@ -201,13 +201,14 @@ export function drawDrops(ctx, cam, basis, view, project, state, time) {
 }
 
 function drawParachuteMedkit(ctx, p, d, time) {
-  const s = Math.max(7, p.scale * 15);
+  const s = Math.max(8, p.scale * 17);
   const sway = Math.sin(time * 1.7) * s * 0.24;
-  // orange canopy
+  // orange canopy with a white centre panel and a dark rim
   ctx.fillStyle = '#ff7a1f';
   ctx.beginPath();
   ctx.ellipse(p.x + sway, p.y - s * 2.5, s * 1.9 * d.chute + 2, s * 0.95, 0, Math.PI, 0);
   ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#9c4408'; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = '#f6fbff';
   ctx.beginPath();
   ctx.ellipse(p.x + sway, p.y - s * 2.5, s * 0.62 * d.chute + 1, s * 0.95, 0, Math.PI, 0);
@@ -229,18 +230,80 @@ function drawParachuteMedkit(ctx, p, d, time) {
 }
 
 function drawBurningFlare(ctx, p, d, time) {
-  const s = Math.max(4, p.scale * 9);
+  const s = Math.max(4.5, p.scale * 10);
   const flicker = 0.85 + 0.3 * Math.sin(time * 23 + d.x);
-  const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, s * 7 * flicker);
+  if (d.landed) {
+    // A lit flare is a beacon: a tall vertical pillar of light, a clear
+    // teardrop flame at its base and a pool of orange light on the ice —
+    // readable as "target lit" from across the fjord, never a soft blob.
+    const pillarH = s * 16.5 * flicker;
+    const pillarW = s * 2.6;
+    const pg = ctx.createLinearGradient(0, p.y - pillarH, 0, p.y);
+    pg.addColorStop(0, 'rgba(255,150,50,0)');
+    pg.addColorStop(0.55, 'rgba(255,150,50,0.34)');
+    pg.addColorStop(1, 'rgba(255,190,90,0.72)');
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.moveTo(p.x - pillarW * 0.32, p.y - pillarH);
+    ctx.lineTo(p.x + pillarW * 0.32, p.y - pillarH);
+    ctx.lineTo(p.x + pillarW, p.y);
+    ctx.lineTo(p.x - pillarW, p.y);
+    ctx.closePath(); ctx.fill();
+    // hot core column
+    const cg = ctx.createLinearGradient(0, p.y - pillarH * 0.8, 0, p.y);
+    cg.addColorStop(0, 'rgba(255,240,200,0)');
+    cg.addColorStop(1, 'rgba(255,240,200,0.85)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(p.x - pillarW * 0.13, p.y - pillarH * 0.8);
+    ctx.lineTo(p.x + pillarW * 0.13, p.y - pillarH * 0.8);
+    ctx.lineTo(p.x + pillarW * 0.38, p.y);
+    ctx.lineTo(p.x - pillarW * 0.38, p.y);
+    ctx.closePath(); ctx.fill();
+    // light pool on the ice
+    ctx.fillStyle = 'rgba(255,140,40,0.4)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + s * 0.4, s * 6.5, s * 1.9, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,190,90,0.5)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + s * 0.3, s * 3.6, s * 1.1, 0, 0, 7); ctx.fill();
+    // teardrop flame with a white-hot heart
+    const fh = s * 4.3 * flicker, fw = s * 1.7;
+    const fg = ctx.createLinearGradient(0, p.y - fh, 0, p.y);
+    fg.addColorStop(0, 'rgba(255,110,30,0.95)');
+    fg.addColorStop(0.6, 'rgba(255,170,50,0.98)');
+    fg.addColorStop(1, 'rgba(255,230,170,1)');
+    ctx.fillStyle = fg;
+    ctx.shadowColor = 'rgba(255,140,40,0.95)'; ctx.shadowBlur = 22;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - fh);
+    ctx.bezierCurveTo(p.x + fw, p.y - fh * 0.45, p.x + fw * 0.8, p.y - fh * 0.12, p.x, p.y);
+    ctx.bezierCurveTo(p.x - fw * 0.8, p.y - fh * 0.12, p.x - fw, p.y - fh * 0.45, p.x, p.y - fh);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff8e0';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - fh * 0.24, fw * 0.42, fh * 0.26, 0, 0, 7);
+    ctx.fill();
+    // rising sparks
+    ctx.fillStyle = 'rgba(255,210,130,0.95)';
+    for (let i = 0; i < 7; i++) {
+      const ph = ((time * 1.7 + i * 0.37) % 1);
+      const sx = p.x + Math.sin(i * 7.3 + time * 3) * s * 1.6 * ph;
+      const sy = p.y - fh * (0.5 + ph * 1.5);
+      ctx.globalAlpha = 1 - ph;
+      ctx.beginPath(); ctx.arc(sx, sy, Math.max(1.2, s * 0.22), 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  // falling flare: bright head, short trail, smoke
+  const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, s * 5.5 * flicker);
   g.addColorStop(0, 'rgba(255,220,150,0.95)');
-  g.addColorStop(0.35, 'rgba(255,140,40,0.55)');
+  g.addColorStop(0.35, 'rgba(255,140,40,0.5)');
   g.addColorStop(1, 'rgba(255,110,30,0)');
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(p.x, p.y, s * 7 * flicker, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x, p.y, s * 5.5 * flicker, 0, 7); ctx.fill();
   ctx.fillStyle = '#fff3c4';
   ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.9, 0, 7); ctx.fill();
-  if (!d.landed) { // smoke trail
-    ctx.fillStyle = 'rgba(220,232,242,0.4)';
-    ctx.beginPath(); ctx.ellipse(p.x, p.y - s * 2.6, s * 0.7, s * 2.2, 0.2, 0, 7); ctx.fill();
-  }
+  ctx.fillStyle = 'rgba(220,232,242,0.4)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y - s * 2.6, s * 0.7, s * 2.2, 0.2, 0, 7); ctx.fill();
 }

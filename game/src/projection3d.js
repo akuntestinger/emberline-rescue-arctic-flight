@@ -66,7 +66,7 @@ export function shadeColor(hex, mul) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function fogMix(hex, depth, fogHex = '#16283f') {
+export function fogMix(hex, depth, fogHex = '#10233a') {
   const t = Math.min(0.82, Math.max(0, (depth - 500) / 2600));
   const a = parseInt(hex.slice(1), 16), b = parseInt(fogHex.slice(1), 16);
   const mix = (s) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
